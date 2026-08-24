@@ -16,6 +16,7 @@ Cursor and Claude Code load the same skills via their respective pointer mechani
 | Skill | What it does |
 |---|---|
 | [`isaac-sim-remote`](skills/isaac-sim-remote/SKILL.md) | Drive a running Isaac Sim via the `isaacsim.code_editor.python_server` TCP socket (port 8226). Headless OK. |
+| [`nix-flake`](skills/nix-flake/SKILL.md) | Build/run/test this repo on NixOS through the root `flake.nix` and its `isaacsim-fhs` sandbox. See also [`nix/README.md`](nix/README.md). |
 | [`profile-isaac-sim`](skills/profile-isaac-sim/SKILL.md) | Profile and optimize with the in-repo benchmark scripts + Tracy; compare runs, diff frame times. |
 | [`validation-diff-gifs`](skills/validation-diff-gifs/SKILL.md) | Pixel-diff GIFs of validation captures vs golden data; fastest path to triage benchmark image failures. |
 

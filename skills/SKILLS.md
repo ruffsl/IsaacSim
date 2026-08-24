@@ -32,7 +32,7 @@ authoring).
 <!-- AUTOREMOVE: BEGIN -->
 - [Repo-native developer skills (dev-only)](#repo-native-developer-skills-dev-only) — build, CI, debug, doc-snippets
 <!-- AUTOREMOVE: END -->
-- [Repo-native public skills](#repo-native-public-skills) — remote-control, profile, validate
+- [Repo-native public skills](#repo-native-public-skills) — remote-control, profile, validate, NixOS build env
 - [Foundations & operating loop](#foundations--operating-loop) — what every robotics-sim session loads
 - [Robot asset pipeline](#robot-asset-pipeline) — URDF → USD
 - [Physics simulation](#physics-simulation) — PhysX, Newton, contact, joints
@@ -70,6 +70,7 @@ Operate on this repo's source tree. Shipped in published packages.
 | Skill | What it does |
 |---|---|
 | [`isaac-sim-remote`](isaac-sim-remote/SKILL.md) | Drive a running Isaac Sim instance over the `python_server` TCP socket (port 8226): run code, open stages, inspect/modify prims, take screenshots, step physics, read console logs. Works headless. |
+| [`nix-flake`](nix-flake/SKILL.md) | Build, run and test this repo on NixOS through the root `flake.nix`: the `isaacsim-fhs` FHS sandbox, gcc 11, direnv entry, and the NixOS-specific pitfalls. |
 | [`profile-isaac-sim`](profile-isaac-sim/SKILL.md) | Profile and optimize Isaac Sim with the in-repo benchmark scripts and Tracy. Compare runs, diff frame times, isolate hot zones. |
 | [`validation-diff-gifs`](validation-diff-gifs/SKILL.md) | Build pixel-diff GIFs comparing a validation capture run against its golden data — fastest way to triage benchmark image failures. |
 
@@ -330,4 +331,4 @@ Read in this order if you can only load a slice. Item 21 is the always-on pair.
 
 ---
 
-*Library size: 29 skills (7 repo-native + 22 robotics-sim). Last consolidation: 2026-05-21.*
+*Library size: 30 skills (8 repo-native + 22 robotics-sim). Last consolidation: 2026-05-21.*
