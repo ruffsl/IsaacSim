@@ -71,6 +71,30 @@
         exec ${pkgs.coreutils}/bin/uname -m
       '';
 
+      # Everything this repo compiles gets a DT_RUNPATH ending in gcc 11.5's
+      # own lib directory -- nixpkgs' cc-wrapper always appends it -- and that
+      # libstdc++.so.6 stops at GLIBCXX_3.4.29. Ubuntu 22.04 instead installs
+      # the GCC 12 runtime alongside its gcc-11, so binaries built there can
+      # dlopen prebuilt libraries needing GLIBCXX_3.4.30+. The bundled ROS 2
+      # stack is exactly that case: `exts/isaacsim.ros2.core/bin/
+      # isaacsim.ros2.core.check` (built here, gcc 11) dlopens
+      # `exts/isaacsim.ros2.core/<distro>/lib/libspdlog.so` (built on Ubuntu)
+      # and fails with "version `GLIBCXX_3.4.30' not found", which is what
+      # turns into "ROS2 Bridge startup failed" on NixOS.
+      #
+      # DT_RUNPATH is searched *after* LD_LIBRARY_PATH, so a directory holding
+      # nothing but the newer libstdc++/libgcc_s, first on LD_LIBRARY_PATH,
+      # restores Ubuntu's behaviour. Keeping it to those two files is the
+      # point: LD_LIBRARY_PATH also outranks the `$ORIGIN` RUNPATH that kit/kit
+      # and every Kit extension rely on, so a broader directory here would
+      # shadow Kit's own bundled libraries. Nothing under `_build/` ships a
+      # libstdc++/libgcc_s of its own, so these two shadow nothing.
+      cxxRuntimeShim = pkgs.runCommand "isaacsim-cxx-runtime-shim" { } ''
+        mkdir -p $out/lib
+        ln -s ${pkgs.stdenv.cc.cc.lib}/lib/libstdc++.so.6 $out/lib/libstdc++.so.6
+        ln -s ${pkgs.stdenv.cc.cc.lib}/lib/libgcc_s.so.1 $out/lib/libgcc_s.so.1
+      '';
+
       isaacFHS = pkgs.buildFHSEnv {
         name = "isaacsim-fhs";
         runScript = "bash";
@@ -189,9 +213,15 @@
           # before entering the sandbox to override.
           export VK_DRIVER_FILES="''${VK_DRIVER_FILES:-/run/opengl-driver/share/vulkan/icd.d/nvidia_icd.json}"
 
-          # No LD_LIBRARY_PATH: the sandbox's /etc/ld.so.conf already ends with
-          # /run/opengl-driver/lib, so libcuda.so.1 / libGLX_nvidia.so.0 resolve
-          # against the host driver without help.
+          # No *general* LD_LIBRARY_PATH: the sandbox's /etc/ld.so.conf already
+          # ends with /run/opengl-driver/lib, so libcuda.so.1 /
+          # libGLX_nvidia.so.0 resolve against the host driver without help,
+          # and a broad LD_LIBRARY_PATH would outrank the `$ORIGIN` RUNPATH
+          # Kit uses for its own bundled libraries. The single entry that has
+          # to be here is the two-file C++ runtime shim (see its comment
+          # above); `setup_ros_env.sh` appends the bundled ROS 2 library
+          # directory to whatever this variable already holds.
+          export LD_LIBRARY_PATH="${cxxRuntimeShim}/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
           export PM_PACKAGES_ROOT="${pmPackagesRootDefault}"
           export ISAAC_SIM_SRC="''${ISAAC_SIM_SRC:-$PWD}"
