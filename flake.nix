@@ -59,6 +59,18 @@
         exec "''${TERMINAL:-${pkgs.xterm}/bin/xterm}" "$@"
       '';
 
+      # GNU coreutils builds `arch` only when it is named in
+      # --enable-install-program, and nixpkgs never does, so no coreutils
+      # output in nixpkgs contains it (checked: coreutils, coreutils-full,
+      # util-linux). `premake5-isaacsim.lua:340` does
+      # `io.popen("arch"):read("*l")` to name the `_build/linux-<arch>`
+      # directory when it emits the per-extension `tests/*.sh` wrappers, so
+      # without it project generation dies with "attempt to concatenate a nil
+      # value (local 'arch')". GNU `arch` is exactly `uname -m`.
+      archShim = pkgs.writeShellScriptBin "arch" ''
+        exec ${pkgs.coreutils}/bin/uname -m
+      '';
+
       isaacFHS = pkgs.buildFHSEnv {
         name = "isaacsim-fhs";
         runScript = "bash";
@@ -140,12 +152,23 @@
             fontconfig
             freetype
             libdrm
-            libxml2
+            # The 2.13 series, not the default `libxml2` (2.15): libxml2 bumped
+            # its soname from libxml2.so.2 to libxml2.so.16 in 2.14, and the
+            # prebuilt Kit extensions were linked on Ubuntu against .so.2 --
+            # omni.kit.asset_converter's native bindings fail to dlopen with
+            # "libxml2.so.2: cannot open shared object file", which then
+            # cascades into every asset importer/exporter/converter extension
+            # (mjcf.ui, dgn, gsplat, hoops, jt, asset_exporter, ...). Nothing in
+            # this stack asks for .so.16, so 2.13 replaces rather than joins it.
+            libxml2_13
             libbsd
             xdg-utils
             xterm
           ])
-          ++ [ xTerminalEmulator ];
+          ++ [
+            xTerminalEmulator
+            archShim
+          ];
 
         # Appended to the sandbox's /etc/profile, which every entry sources.
         # That file rewrites PATH, XDG_DATA_DIRS and LOCALE_ARCHIVE on entry, so

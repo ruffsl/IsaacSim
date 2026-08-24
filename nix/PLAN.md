@@ -100,3 +100,37 @@ isaacsim-fhs _build/linux-x86_64/release/isaac-sim.sh [--no-window]
   from fish OK). Deviations: `VK_DRIVER_FILES` (exclusive) instead of the
   additive form; `SSL_CERT_FILE` exported (NixOS /etc/ssl/certs has no hash
   symlinks); bwrap mounts so gcc11-built binaries read the FHS ld.so.cache.
+- 2026-08-24: Phase 2 build done. `./build.sh --release` exits 0 inside the FHS
+  sandbox; `_build/linux-x86_64/release/{isaac-sim.sh,python.sh,kit/kit,
+  setup_python_env.sh}` all present, compiled with gcc 11.5.0 (verified via
+  `.comment` in the built plugins). ~10 min wall clock over three attempts,
+  15 GB in `~/.cache/packman` + 9.6 GB in `_build`. Two NixOS fixes, both in
+  `flake.nix` `targetPkgs`; no upstream file was touched:
+  * `arch` shim (`uname -m`) — nixpkgs' coreutils does not build GNU `arch`,
+    and `premake5-isaacsim.lua:340` popen's it to name `_build/linux-<arch>`
+    while emitting the per-extension `tests/*.sh`; without it premake aborts
+    with "attempt to concatenate a nil value (local 'arch')".
+  * `libxml2_13` instead of `libxml2` — unstable ships 2.15 (soname
+    `libxml2.so.16`) but the prebuilt Kit extensions want `libxml2.so.2`;
+    without it `omni.kit.asset_converter` fails to dlopen and every asset
+    importer/exporter/converter extension cascades into startup errors.
+  One transient GCC internal compiler error (SIGBUS in `pass_stv` dataflow on
+  `Ros2SrtxLaserScanPublisher.cpp`, 32-way parallel make, 162 GB RAM free) did
+  not reproduce on the incremental re-run; not treated as a NixOS issue.
+  Prerequisite discovered: `git lfs pull` is a no-op until `git lfs install
+  --local` has written the filter config into `.git/config` (the repo ships
+  none, and nothing in the host/global gitconfig had it).
+  Sanity launch: `isaac-sim.sh --no-window --no-ros-env --/app/quitAfter=2000
+  --/app/file/ignoreUnsavedStage=1` exits 0, reaching "Isaac Sim Full App is
+  loaded." / "app ready" at 10.9 s warm (108.8 s on the first, cold
+  shader-cache run) with the RTX 4090 on driver 595.45.04 enumerated over
+  Vulkan and `cuda:0` (24 GiB, sm_89) active. No `rtx.scenedb.plugin` crash
+  (IsaacSim#537). `--/app/file/ignoreUnsavedStage=1` is required for a headless
+  exit -- `tests/tests-startup.main.sh` already passes it; without it
+  `quitAfter` fires but the unsaved-stage prompt blocks shutdown forever
+  (observed: killed by `timeout` at 900 s, exit 124). The only remaining
+  startup errors are the three expected ROS ones: `Ubuntu version 26.11 is not
+  supported for automatic ROS distribution selection` -> `Unsupported Ubuntu
+  distro. Setting ROS distribution to: humble` -> `ROS2 Bridge startup failed`
+  (`ros2_common` reads NixOS's `/etc/os-release`); `--no-ros-env` only skips
+  `setup_ros_env.sh`, not the bridge extension's own probe.
