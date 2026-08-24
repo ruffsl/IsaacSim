@@ -95,3 +95,8 @@ isaacsim-fhs _build/linux-x86_64/release/isaac-sim.sh [--no-window]
 
 - 2026-08-24: research complete (repo conventions, build/run pipeline, NixOS
   prior art); decisions confirmed with user; plan committed.
+- 2026-08-24: Phase 1 scaffold done and validated (gcc 11.5 in env, single 4090
+  in vulkaninfo, libcuda from /run/opengl-driver, packman python TLS OK, direnv
+  from fish OK). Deviations: `VK_DRIVER_FILES` (exclusive) instead of the
+  additive form; `SSL_CERT_FILE` exported (NixOS /etc/ssl/certs has no hash
+  symlinks); bwrap mounts so gcc11-built binaries read the FHS ld.so.cache.
