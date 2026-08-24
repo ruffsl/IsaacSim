@@ -3,6 +3,13 @@ _*/
 .ci-dashboard-venv/
 !_impl/
 !docs/isaacsim/_extra/
+
+# nix flake / direnv scaffolding
+.direnv/
+.envrc.local
+result
+result-*
+
 # exclude local website repo, used for publishing
 website/
 
