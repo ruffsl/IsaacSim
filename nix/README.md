@@ -123,10 +123,24 @@ libstdc++/libgcc_s shim first on `LD_LIBRARY_PATH` (see the table below).
 
 ## GUI / windowed mode
 
-<!-- GUI-STATUS-BEGIN -->
-Windowed mode status under Wayland/XWayland is being investigated; use
-`--no-window` for now.
-<!-- GUI-STATUS-END -->
+Windowed mode works — verified on KDE Plasma 6.7 (Wayland) through Xwayland
+with driver 595.45.04: `app ready` in ~7 s warm, clean exit, no errors.
+
+```bash
+isaacsim-fhs _build/linux-x86_64/release/isaac-sim.sh
+```
+
+Kit's bundled GLFW has only the X11 backend, so on a Wayland desktop it always
+goes through Xwayland; there is no Wayland switch to flip. If the log freezes at
+`[omni.kit.renderer.plugin] Attaching default app window` with the main thread
+at 100 % CPU, the window manager is not mapping X11 windows — a transient KWin
+fault seen once here that affected every X11 client, not just Isaac Sim. Confirm
+with `xwininfo -root -tree | grep "Isaac Sim"` and then `xwininfo -id <id> |
+grep "Map State"` (`IsUnMapped`). Kit spins forever in GLFW's
+`waitForVisibilityNotify` and ignores SIGTERM, so `pkill -KILL -f kit/kit`, then
+log out and back in to reset KWin. Headless (`--no-window`) and streaming are
+unaffected. See `PLAN.md` for the backtrace and evidence.
+
 
 ## Environment variables
 

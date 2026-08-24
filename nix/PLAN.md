@@ -223,3 +223,81 @@ isaacsim-fhs _build/linux-x86_64/release/isaac-sim.sh [--no-window]
     the normal `--no-window` messages. The rest are upstream/host-generic:
     IOMMU enabled, CPU governor `powersave`, PCIe link gen 1 vs 4 at idle, no
     Omniverse Cache Server, MDL cache incomplete, `pxr.Semantics` deprecation.
+- 2026-08-24: Phase 3 follow-up -- **the windowed GUI hang is diagnosed and no
+  longer reproduces; `flake.nix` needed no change.** It was never a NixOS or
+  sandbox defect: Kit's GLFW livelocks on a KWin fault that had left the whole
+  Plasma session unable to map *any* X11 window. Logs in the session scratchpad
+  as `gui-*.log`.
+  * **Backtrace of the spin** (gdb attached from the host to the hung `kit`;
+    `/proc/sys/kernel/yama/ptrace_scope=1` did not block it, the tracer being a
+    descendant of the same shell): main thread in `recvmsg <- _xcb_in_read <-
+    poll_for_event <- poll_for_response <- _XEventsQueued <-
+    XCheckTypedWindowEvent <- _glfwShowWindowX11 <- glfwShowWindow`
+    (`libcarb.windowing-glfw.plugin.so`), called from
+    `libomni.kit.renderer.plugin.so` via `omni.kit.renderer.init`, i.e. exactly
+    under the last log line, `Attaching default app window`.
+  * **Mechanism.** The plugin bundles GLFW 3.4 built with the X11 and Null
+    platforms only (`nm -D` shows `_glfwConnectX11` / `_glfwConnectNull`, no
+    `_glfwConnectWayland`), so a KDE Wayland session is always driven through
+    Xwayland; there is no window-backend switch to flip. `_glfwShowWindowX11`
+    is `XMapWindow` + `waitForVisibilityNotify`, and disassembly confirms that
+    loop only sleeps -- and only decrements its 0.1 s timeout -- while
+    `XPending() == 0`. A PropertyNotify from KWin sits in the queue
+    permanently, so `XPending()` never returns 0, `_glfwPollPOSIX` is never
+    reached, the timeout is never consumed, and the "wait" degenerates into an
+    unbounded 100 % CPU spin -- the 4.7 M `recvmsg`/EAGAIN seen in the Phase 3
+    strace. One missing X event therefore becomes a permanent hang instead of a
+    0.1 s fallback.
+  * **Why the event never came.** Every *managed* X11 window in the running
+    Plasma 6.7.4 / KWin 6.7.4 Wayland session was stuck unmapped: `xclock`,
+    `xev` and a small Xlib probe all showed `Map State: IsUnMapped`,
+    `_NET_WM_STATE = _NET_WM_STATE_HIDDEN`, `WM_STATE` never set, and received
+    only ConfigureNotify/PropertyNotify -- no MapNotify, no VisibilityNotify.
+    The same probe with `override_redirect = True` (window manager bypassed)
+    mapped instantly and got `VisibilityNotify` after 4 iterations, so
+    **Xwayland was healthy and KWin's X11 window management was the faulty
+    component**. `vkcube` inside the sandbox rendered 300 frames and exited 0
+    throughout -- a Vulkan swapchain does not need the window to be viewable,
+    which is why the failure looked renderer-shaped but was not.
+  * **Resolution.** The KWin state cleared by itself roughly 3.5 h into the
+    session; nothing in this repo fixed it, and nothing in this repo caused it
+    (no suspend/resume, no Xwayland restart -- both compositor and Xwayland had
+    been up since login). Since then the Xlib probe maps 6/6 times and
+    `./isaac-sim.sh --/app/quitAfter=N --/app/file/ignoreUnsavedStage=1` with
+    `DISPLAY=:0` reaches "app ready" in **7.3 s**, runs the frames and exits 0
+    with **zero `[Error]`/`[Fatal]` lines** (two runs, 1500 and 2500 frames).
+    The window is `IsViewable`, `WM_STATE: Normal`, `_NET_WM_STATE_FOCUSED`,
+    2880x1800 X pixels = 1440x900 logical, because `kwinrc` sets
+    `[Xwayland] Scale=2`.
+  * **Nothing to add to the flake.** `ldd` inside the sandbox over
+    `libcarb.windowing-glfw.plugin.so`, `libomni.kit.renderer.plugin.so` and
+    `libomni.appwindow.plugin.so` reports no missing system library; bwrap
+    binds `/tmp/.X11-unix` and `$XAUTHORITY` correctly; MIT-SHM, DRI3, Present,
+    XInputExtension, Composite and XFIXES are all advertised on `:0`. A Wayland
+    backend cannot be enabled either -- the prebuilt GLFW has none. The
+    env/Kit-setting toggles (`__GL_SYNC_TO_VBLANK`, `__NV_DISABLE_EXPLICIT_SYNC`,
+    `dpiScaleOverride`, `--/renderer/enabled=false`, ...) were consequently
+    never needed and none is recommended.
+  * **If it recurs**, from the host, in this order:
+    1. `xwininfo -root -tree | grep "Isaac Sim"`, then `xwininfo -id <id> |
+       grep "Map State"`. `IsUnMapped` together with a log frozen at
+       `Attaching default app window` is this KWin fault, not Isaac Sim.
+    2. Cross-check with any other X11 client, e.g.
+       `nix run nixpkgs#xclock -- -geometry 300x300+100+100` and the same
+       `xwininfo -id` query; if xclock is `IsUnMapped` /
+       `_NET_WM_STATE_HIDDEN`, every X11 app on the machine is affected.
+    3. Recovery: log out and back into the Plasma session (KWin cannot be
+       restarted in place under Wayland). Meanwhile `--no-window` and
+       `isaac-sim.streaming.sh` are unaffected.
+    4. Worth a KDE bug report (bugs.kde.org, product `kwin`, component
+       `wayland-generic`) -- KWin 6.7.4, `[Xwayland] Scale=2`, NVIDIA 595.45.04
+       open module -- and, if it proves recurrent, a Plasma **X11** session
+       sidesteps the Xwayland path entirely. The NVIDIA branch needs no change:
+       595.45.04 rendered the windowed app correctly, still with no sign of the
+       `rtx.scenedb.plugin` crash of #537.
+- 2026-08-24: All four phases complete. Deliverables on `feat/nix-flake`:
+  `flake.nix`, `flake.lock`, `.envrc`, `.gitignore` entries, `nix/README.md`,
+  `skills/nix-flake/SKILL.md` (+ `.claude/skills` pointer, `SKILLS.md` /
+  `AGENTS.md` rows), this plan. Verified: source build (gcc 11.5), headless and
+  windowed launch, upstream startup tests, standalone `python.sh`, torch cu128 +
+  Warp on the GPU, ROS 2 bridge (jazzy), RTX viewport render.

@@ -108,10 +108,13 @@ are `${VAR:-default}`, overridable by exporting before entry or via
 
 ## GUI / windowed mode
 
-<!-- GUI-STATUS-BEGIN -->
-Windowed mode status under Wayland/XWayland is being investigated; use
-`--no-window` for now.
-<!-- GUI-STATUS-END -->
+Windowed mode works (Xwayland; Kit's GLFW is X11-only, so no Wayland backend).
+If a windowed launch freezes at `Attaching default app window` at 100 % CPU, the
+WM has stopped mapping X11 windows (a transient KWin fault, not a flake issue):
+check `xwininfo -root -tree | grep "Isaac Sim"` then `xwininfo -id <id> | grep
+"Map State"` → `IsUnMapped`. `pkill -KILL -f kit/kit` (SIGTERM is ignored) and
+tell the user to log out/in. Prefer `--no-window` for automation.
+
 
 ## With `isaac-sim-remote`
 
